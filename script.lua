@@ -103,6 +103,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     end
 end)
 
+-- ESP
 local espCache = {}
 local function updateESP()
     for playerName, gui in pairs(espCache) do
@@ -152,12 +153,9 @@ local function getClosestPlayer()
     return closestHead
 end
 
--- ==========================================
--- ФИНАЛЬНАЯ ЛОГИКА FLY (Отключает гравитацию)
--- ==========================================
+-- FLY (Надежная версия через Velocity)
 local flyBV = nil
 local flyBG = nil
-local originalGravity = workspace.Gravity
 
 RunService.RenderStepped:Connect(function()
     pcall(function()
@@ -175,28 +173,24 @@ RunService.RenderStepped:Connect(function()
         local char = LocalPlayer.Character
         if Settings.Fly and char then
             local hrp = char:FindFirstChild("HumanoidRootPart")
-            local hum = char:FindFirstChildOfClass("Humanoid")
+            local hum = char:FindFirstChild("Humanoid")
             
             if hrp and hum then
-                -- 1. Отключаем гравитацию игры (чтобы не тянуло вниз)
-                workspace.Gravity = 0
-                
-                -- 2. Создаем физические объекты
                 if not flyBV then
+                    hum.PlatformStand = true -- Отключаем стандартную физику падения
+                    
                     flyBV = Instance.new("BodyVelocity")
-                    flyBV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+                    flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
                     flyBV.Velocity = Vector3.new(0, 0, 0)
                     flyBV.Parent = hrp
                     
                     flyBG = Instance.new("BodyGyro")
-                    flyBG.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+                    flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
                     flyBG.Parent = hrp
-                    
-                    hum.PlatformStand = true -- Отключаем анимации и падения
                 end
                 
-                -- 3. Движение
-                local speed = 60
+                -- Управление
+                local speed = 50
                 local moveDir = Vector3.new(0, 0, 0)
                 if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + Camera.CFrame.LookVector end
                 if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - Camera.CFrame.LookVector end
@@ -205,29 +199,30 @@ RunService.RenderStepped:Connect(function()
                 if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
                 if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveDir = moveDir - Vector3.new(0, 1, 0) end
                 
+                -- Применяем скорость
                 if moveDir.Magnitude > 0 then
                     flyBV.Velocity = moveDir.Unit * speed
                 else
                     flyBV.Velocity = Vector3.new(0, 0, 0)
                 end
+                
+                -- Фиксируем положение камеры (чтобы не крутило)
                 flyBG.CFrame = Camera.CFrame
             end
         else
-            -- ВЫКЛЮЧЕНИЕ ПОЛЕТА
+            -- Отключение
             if flyBV then flyBV:Destroy(); flyBV = nil end
             if flyBG then flyBG:Destroy(); flyBG = nil end
-            
-            -- Возвращаем гравитацию как было
-            if workspace.Gravity ~= originalGravity then
-                workspace.Gravity = originalGravity
-            end
-            
             if char then
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                if hum and hum.PlatformStand then 
-                    hum.PlatformStand = false 
-                end
+                local hum = char:FindFirstChild("Humanoid")
+                if hum and hum.PlatformStand then hum.PlatformStand = false end
             end
         end
     end)
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    Settings.Fly = false
+    if flyBV then flyBV:Destroy(); flyBV = nil end
+    if flyBG then flyBG:Destroy(); flyBG = nil end
 end)
